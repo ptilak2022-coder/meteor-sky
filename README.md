@@ -5,7 +5,7 @@ Point your phone at the sky: it uses your GPS location, compass and tilt, and th
 and overlays meteor shower radiants, bright stars, the Moon and recent NASA-recorded fireballs.
 
 Open it at **https://ptilak2022-coder.github.io/meteor-sky/** and tap *Start sky view*.
-GitHub Actions publishes the site from `main`; no build step or external hosting account is needed.
+To publish, enable GitHub Pages in the repository's **Settings → Pages** and select **GitHub Actions** as the source. The workflow then publishes `main` automatically; no build step or external hosting account is needed.
 
 ## Data
 - Meteor shower radiants, peak dates and rates: [International Meteor Organization calendar](https://www.imo.net/resources/calendar/)
