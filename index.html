@@ -334,15 +334,22 @@ skyEl.addEventListener('wheel',e=>{e.preventDefault();st.fov=Math.max(25,Math.mi
 
 // ---------- device sensors ----------
 function chip(id,txt,ok){const c=$(id);c.textContent=txt;c.className='chip '+(ok?'on':'off')}
-function onOri(e){let a=e.alpha;if(e.webkitCompassHeading!=null)a=360-e.webkitCompassHeading;if(a==null||e.beta==null)return;
- const M=rotM(a,e.beta,e.gamma||0);if(!st.M)st.M=M;else st.M=st.M.map((r,i)=>r.map((v,j)=>v*.75+M[i][j]*.25));
- if(st.mode!=='ar'){st.mode='ar';chip('cCmp','Compass: on',true)}}
+let gotAbs=false,lastRel=null;
+function useOri(a,b,g){const M=rotM(a,b,g||0);if(!st.M)st.M=M;else st.M=st.M.map((r,i)=>r.map((v,j)=>v*.75+M[i][j]*.25));
+ if(st.mode!=='ar'){st.mode='ar';mets=[];chip('cCmp',gotAbs?'Compass: on':'Compass: on (not north-locked, use Align)',true)}}
+function onOri(e){if(e.beta==null)return;
+ if(e.webkitCompassHeading!=null&&e.webkitCompassHeading>=0){gotAbs=true;return useOri(360-e.webkitCompassHeading,e.beta,e.gamma)} // iPhone / iPad
+ if(e.alpha==null)return;
+ if(e.type==='deviceorientationabsolute'||e.absolute){gotAbs=true;return useOri(e.alpha,e.beta,e.gamma)} // Android
+ lastRel=e;if(!gotAbs&&st.relOK)useOri(e.alpha,e.beta,e.gamma)}
 async function start(){
  $('hint').hidden=true;
- // motion (iOS needs permission from a tap)
- try{if(typeof DeviceOrientationEvent!=='undefined'&&DeviceOrientationEvent.requestPermission){const p=await DeviceOrientationEvent.requestPermission();if(p!=='granted')throw 0}
-  if('ondeviceorientationabsolute' in window)addEventListener('deviceorientationabsolute',onOri);else addEventListener('deviceorientation',onOri);
-  setTimeout(()=>{if(st.mode!=='ar')chip('cCmp','Compass: unavailable, drag to look',false)},2500)}catch(e){chip('cCmp','Compass: blocked, drag to look',false)}
+ // motion: iPhone/iPad need permission asked straight from the tap
+ let perm='granted';
+ try{if(typeof DeviceOrientationEvent!=='undefined'&&typeof DeviceOrientationEvent.requestPermission==='function')perm=await DeviceOrientationEvent.requestPermission()}catch(e){perm='error'}
+ if(perm!=='granted')chip('cCmp','Compass: blocked, drag to look',false);
+ else{addEventListener('deviceorientationabsolute',onOri);addEventListener('deviceorientation',onOri);
+  setTimeout(()=>{if(st.mode==='ar')return;if(lastRel){st.relOK=true;useOri(lastRel.alpha,lastRel.beta,lastRel.gamma)}else chip('cCmp','Compass: no sensor, drag to look',false)},2000)}
  // camera
  try{const s=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'}},audio:false});vid.srcObject=s;vid.hidden=false;await vid.play().catch(()=>{});st.cam=true;chip('cCam','Camera: on',true)}catch(e){chip('cCam','Camera: blocked',false)}
  // location
