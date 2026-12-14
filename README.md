@@ -18,3 +18,11 @@ To publish, enable GitHub Pages in the repository's **Settings → Pages** and s
 - Phone compasses can be 10 to 20° off: use *Align on Moon* or the 5° buttons.
 
 Single file, no build step: everything is in `index.html`.
+
+## More sky objects
+- Planets, Moon and rise/set times: [Astronomy Engine](https://github.com/cosinekitty/astronomy) by Don Cross (MIT), in `lib/`
+- ISS and the ~150 brightest satellites: orbits from [CelesTrak](https://celestrak.org/) propagated with [satellite.js](https://github.com/shashwatak/satellite-js) (MIT), in `lib/`
+- All 88 constellations, stars to magnitude 5 and the Messier catalogue: [d3-celestial](https://github.com/ofrohn/d3-celestial) data by Olaf Frohn (BSD 3-clause), in `data/sky.json`
+
+The deploy workflow refreshes `data/sats.tle` and `data/fireballs.json` every 6 hours.
+GitHub pauses scheduled workflows after 60 days without commits; push any change or run the workflow by hand to restart it.

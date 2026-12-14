@@ -4,8 +4,9 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Meteor sky live</title>
-<meta name="claude:search" content="A mobile sky viewer that points your phone camera at the night sky and overlays where tonight's meteor showers radiate from, using your location, the time and the phone's compass and tilt. It lists active showers with expected meteors per hour, the best viewing time, Moon interference, and recent NASA-recorded fireballs near you. A shutter button saves a photo of the camera view with the sky labels and a date and place stamp. Dark star-map look, like an AR stargazing or planetarium app.">
+<meta name="claude:search" content="A mobile sky viewer that points your phone camera at the night sky and overlays where tonight's meteor showers radiate from, using your location, the time and the phone's compass and tilt. It lists active showers with expected meteors per hour, the best viewing time, Moon interference, recent NASA-recorded fireballs near you, plus planets, all 88 constellations, the ISS and bright satellites, and galaxies and star clusters. A shutter button saves a photo of the camera view with the sky labels and a date and place stamp. Dark star-map look, like an AR stargazing or planetarium app.">
 <meta name="theme-color" content="#070b18">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 32 32%27%3E%3Crect width=%2732%27 height=%2732%27 rx=%276%27 fill=%27%23070b18%27/%3E%3Cpath d=%27M5 6l16 16%27 stroke=%27%23ffb547%27 stroke-width=%273%27 stroke-linecap=%27round%27/%3E%3Ccircle cx=%2723%27 cy=%2724%27 r=%274%27 fill=%27%23fff%27/%3E%3C/svg%3E">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@500;700&family=Inter:wght@400;600&display=swap" rel="stylesheet">
 <style>
@@ -40,6 +41,11 @@ video{object-fit:cover;opacity:.92}
 .flash{position:absolute;inset:0;background:#fff;opacity:0;pointer-events:none;transition:opacity .25s}
 .ph{position:fixed;inset:0;z-index:20;background:#05070ff2;display:grid;place-items:center;padding:calc(env(safe-area-inset-top) + 12px) 12px calc(env(safe-area-inset-bottom) + 12px)}
 .ph[hidden]{display:none}
+.info{position:absolute;left:12px;right:12px;bottom:150px;margin:auto;max-width:420px;background:#0e1530ee;border:1px solid var(--acc);border-radius:12px;padding:8px 12px}
+.info[hidden]{display:none}.info b{display:block;font-family:Outfit,Inter,sans-serif;font-size:17px}.info span{font-size:14px;color:var(--dim)}
+.lays{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+.lays button{min-height:38px;font-size:14px;color:var(--dim)}
+.lays button[aria-pressed=true]{color:#1a1200;background:var(--acc);border-color:var(--acc)}
 .ph .box{width:min(100%,560px);display:grid;gap:10px}
 .ph img{width:100%;max-height:68dvh;object-fit:contain;border-radius:12px;border:1px solid var(--line);background:#000}
 .ph label{font-size:15px;display:flex;gap:8px;align-items:center}
@@ -86,6 +92,7 @@ video{object-fit:cover;opacity:.92}
     <p>Tap start and allow camera, location and motion. The glowing rings show where tonight's meteors will appear to come from. No permission? You can still drag the sky with your finger.</p>
     <button class="pri" id="go">Start sky view</button>
   </div>
+  <div class="info" id="info" hidden><b id="infoT"></b><span id="infoS"></span></div>
   <div class="flash" id="flash"></div>
   <div class="bot">
     <button id="nl" aria-label="Turn compass left 5 degrees">⟲ 5°</button>
@@ -127,10 +134,28 @@ video{object-fit:cover;opacity:.92}
     <button id="setLoc">Use this place</button>
   </div>
 
+  <div class="lays" id="lays" aria-label="Show on the sky">
+    <button data-l="met" aria-pressed="true">Meteors</button>
+    <button data-l="pl" aria-pressed="true">Planets</button>
+    <button data-l="con" aria-pressed="true">Constellations</button>
+    <button data-l="sat" aria-pressed="true">Satellites</button>
+    <button data-l="dso" aria-pressed="true">Galaxies and clusters</button>
+  </div>
+  <p class="small">Tip: tap anything on the sky to see what it is.</p>
+
   <h3>Active meteor showers</h3>
   <ul class="list" id="act"></ul>
 
-  <h3>Coming up</h3>
+  <h3>Moon and planets</h3>
+  <ul class="list" id="pls"></ul>
+
+  <h3>Space station and satellites</h3>
+  <ul class="list" id="sats"></ul>
+
+  <h3>Galaxies, clusters and nebulae up now</h3>
+  <ul class="list" id="dsos"></ul>
+
+  <h3>Meteor showers coming up</h3>
   <ul class="list" id="next"></ul>
 
   <h3>Recent fireballs near you</h3>
@@ -140,7 +165,8 @@ video{object-fit:cover;opacity:.92}
   <h3>What is live and what is estimated</h3>
   <ul class="note">
     <li><b>Live from your phone:</b> time, GPS position, compass and tilt, camera.</li>
-    <li><b>Calculated:</b> star, Moon, Sun and shower radiant positions for your exact place and time.</li>
+    <li><b>Calculated:</b> star, planet, Moon, Sun, deep-sky and shower radiant positions for your exact place and time.</li>
+    <li><b>Satellites</b> use orbit data from CelesTrak, refreshed every 6 hours, so positions are good to within a few seconds of their track.</li>
     <li><b>Estimated:</b> meteors per hour. It uses the IMO peak rate (ZHR), how high the radiant is, your sky darkness and the Moon. Real counts vary a lot.</li>
     <li><b>Not live:</b> no public service detects every meteor worldwide in real time. Fireball markers are past events recorded by US government sensors and published by NASA CNEOS, usually weeks later.</li>
     <li><b>Streaks</b> drawn on screen are a simulation that shows the direction meteors travel, sped up 10×. They are not detections.</li>
@@ -153,11 +179,16 @@ video{object-fit:cover;opacity:.92}
     <li><a href="https://cneos.jpl.nasa.gov/fireballs/">NASA CNEOS fireball and bolide reports</a> (<a href="https://ssd-api.jpl.nasa.gov/doc/fireball.html">API</a>)</li>
     <li><a href="https://www.amsmeteors.org/">American Meteor Society</a> (report a fireball you saw)</li>
     <li><a href="https://globalmeteornetwork.org/">Global Meteor Network</a> (camera network, daily radiant maps)</li>
+    <li><a href="https://github.com/cosinekitty/astronomy">Astronomy Engine</a> by Don Cross (planets, Moon, rise and set times, MIT licence)</li>
+    <li><a href="https://celestrak.org/">CelesTrak</a> orbit data with <a href="https://github.com/shashwatak/satellite-js">satellite.js</a> (MIT licence)</li>
+    <li><a href="https://github.com/ofrohn/d3-celestial">d3-celestial</a> data by Olaf Frohn: constellation lines, stars, Messier objects (BSD 3-clause licence)</li>
   </ul>
   <p class="small">Saw a bright fireball? Report it to the American Meteor Society or IMO; those reports are how fireballs get tracked.</p>
 </aside>
 </div>
 
+<script src="lib/astronomy.browser.min.js"></script>
+<script src="lib/satellite.min.js"></script>
 <script>
 {
 const D=Math.PI/180, $=id=>document.getElementById(id);
@@ -220,7 +251,7 @@ let fbLive=false;
 const CITIES=[['London',51.51,-.13],['Manchester',53.48,-2.24],['Edinburgh',55.95,-3.19],['Bengaluru',12.97,77.59],['Mumbai',19.08,72.88],['Delhi',28.61,77.21],['New York',40.71,-74.01],['Los Angeles',34.05,-118.24],['Toronto',43.65,-79.38],['São Paulo',-23.55,-46.63],['Lagos',6.52,3.38],['Nairobi',-1.29,36.82],['Cairo',30.04,31.24],['Dubai',25.2,55.27],['Singapore',1.35,103.82],['Tokyo',35.68,139.69],['Sydney',-33.87,151.21],['Auckland',-36.85,174.76]];
 const TZ={'Europe/London':0,'Asia/Kolkata':3,'Asia/Calcutta':3,'America/New_York':6,'America/Los_Angeles':7,'America/Toronto':8,'America/Sao_Paulo':9,'Africa/Lagos':10,'Africa/Nairobi':11,'Africa/Cairo':12,'Asia/Dubai':13,'Asia/Singapore':14,'Asia/Tokyo':15,'Australia/Sydney':16,'Pacific/Auckland':17};
 
-const st={lat:51.51,lon:-.13,locSrc:'manual',lm:5.5,off:0,streaks:true,mode:'drag',az0:60,alt0:35,fov:70,yaw:0,M:null,sel:'GEM',cam:false};
+const st={lat:51.51,lon:-.13,locSrc:'manual',lm:5.5,off:0,streaks:true,mode:'drag',az0:60,alt0:35,fov:70,yaw:0,M:null,sel:'sh:GEM',cam:false,lay:{met:true,pl:true,con:true,sat:true,dso:true}};
 try{const i=TZ[Intl.DateTimeFormat().resolvedOptions().timeZone];if(i!=null){st.lat=CITIES[i][1];st.lon=CITIES[i][2];st.city=i}}catch(e){}
 try{const s=JSON.parse(localStorage.getItem('meteorsky')||'null');if(s&&isFinite(s.lat)){st.lat=s.lat;st.lon=s.lon;st.lm=s.lm||5.5}}catch(e){}
 
@@ -261,58 +292,118 @@ function proj(az,alt){const v=enu(az+(st.mode==='ar'?st.yaw:0),alt);const x=v[0]
  const xs=x*Math.cos(sa)-y*Math.sin(sa),ys=x*Math.sin(sa)+y*Math.cos(sa);if(z>=-.05)return{b:true,x:xs,y:ys};return{x:W/2+F*xs/-z,y:H/2-F*ys/-z,b:false}}
 const onS=(p,m=0)=>!p.b&&p.x>-m&&p.x<W+m&&p.y>-m&&p.y<H+m;
 
+// ---------- extra sky data (loaded from data/ and lib/) ----------
+const XDSO=[['LMC','Large Magellanic Cloud','Galaxy',80.89,-69.76,.9],['SMC','Small Magellanic Cloud','Galaxy',13.19,-72.83,2.7],['NGC 5139','Omega Centauri','Globular cluster',201.7,-47.48,3.9],['NGC 104','47 Tucanae','Globular cluster',6.02,-72.08,4.1],['NGC 869/884','Double Cluster','Open cluster',35,57.13,3.7],['NGC 3372','Carina Nebula','Nebula',161.27,-59.87,1],['Mel 25','Hyades','Open cluster',66.75,15.87,.5]];
+const PLN=[['Mercury','#d9d0c0'],['Venus','#fffbe0'],['Mars','#ff8a5c'],['Jupiter','#ffe1b0'],['Saturn','#f3d98b'],['Uranus','#a8e8f0'],['Neptune','#8fb0ff']];
+const HAS_AE=typeof Astronomy!=='undefined',HAS_SAT=typeof satellite!=='undefined';
+let CON=[],CST=[],DSO=XDSO.map(d=>({id:d[0],n:d[1],ty:d[2],ra:d[3],de:d[4],m:d[5]})),SATR=[],satAge='';
+let PLv=[],CONv=[],CSTv=[],DSOv=[],SATv=[],ISSpass=undefined,MOONae=null,hits=[];
+const nm=s=>s.charAt(0).toUpperCase()+s.slice(1);
+
 // meteors simulation
 let mets=[],lastT=performance.now(),K=null,acts=[],stars=[],kT=0;
 function spawn(rad,dt){const pr=rad.hr*10/3600*dt;if(Math.random()>pr)return;const R=enu(rad.az,rad.alt);let t=[Math.random()-.5,Math.random()-.5,Math.random()-.5];const d=t[0]*R[0]+t[1]*R[1]+t[2]*R[2];t=t.map((v,i)=>v-d*R[i]);const n=Math.hypot(...t);t=t.map(v=>v/n);mets.push({R,T:t,d0:(8+Math.random()*50)*D,len:(6+Math.random()*14)*D,age:0,life:.5+Math.random()*.5,c:rad.c})}
 function metPt(m,d){const v=m.R.map((r,i)=>r*Math.cos(d)+m.T[i]*Math.sin(d));return{alt:Math.asin(v[2])/D,az:wrap(Math.atan2(v[0],v[1])/D)}}
 
+function planets(t){if(!HAS_AE)return[];const ob=new Astronomy.Observer(st.lat,st.lon,0),dt=new Date(t);
+ return PLN.map(([n,col])=>{try{const eq=Astronomy.Equator(n,dt,ob,true,true),h=Astronomy.Horizon(dt,ob,eq.ra,eq.dec,'normal');return{n,col,az:h.azimuth,alt:h.altitude,m:Astronomy.Illumination(n,dt).mag}}catch(e){return null}}).filter(Boolean)}
+function moonAE(t){if(!HAS_AE)return null;try{const ob=new Astronomy.Observer(st.lat,st.lon,0),dt=new Date(t);const eq=Astronomy.Equator('Moon',dt,ob,true,true),h=Astronomy.Horizon(dt,ob,eq.ra,eq.dec,'normal');return{az:h.azimuth,alt:h.altitude}}catch(e){return null}}
+function riseSet(n,t,dir){if(!HAS_AE)return null;try{const r=Astronomy.SearchRiseSet(n,new Astronomy.Observer(st.lat,st.lon,0),dir,new Date(t),1);return r?r.date.getTime():null}catch(e){return null}}
+
+// satellites (SGP4 via satellite.js, orbits from CelesTrak)
+function sunECI(){const s=K.sun,ra=s.ra*D,de=s.de*D;return[Math.cos(de)*Math.cos(ra),Math.cos(de)*Math.sin(ra),Math.sin(de)]}
+function satLook(r,t,gd,su){const pv=satellite.propagate(r.rec,new Date(t));const p=pv&&pv.position;if(!p||typeof p!=='object')return null;
+ const gm=satellite.gstime(new Date(t)),la=satellite.ecfToLookAngles(gd,satellite.eciToEcf(p,gm));
+ const d=p.x*su[0]+p.y*su[1]+p.z*su[2],perp=Math.hypot(p.x-d*su[0],p.y-d*su[1],p.z-d*su[2]);
+ return{az:wrap(la.azimuth/D),alt:la.elevation/D,lit:d>0||perp>6371,km:la.rangeSat}}
+function sats(t){if(!HAS_SAT||!SATR.length||!K)return[];const gd={latitude:st.lat*D,longitude:st.lon*D,height:.05},su=sunECI();const out=[];
+ for(const r of SATR){const l=satLook(r,t,gd,su);if(l&&l.alt>-1)out.push({...r,...l})}return out}
+function issPass(t0){const r=SATR.find(s=>s.id==='25544');if(!r)return null;const gd={latitude:st.lat*D,longitude:st.lon*D,height:.05};let pass=null;
+ for(let t=t0;t<t0+864e5;t+=3e4){const k=sky(t);const sv=k.sun,ra=sv.ra*D,de=sv.de*D,su=[Math.cos(de)*Math.cos(ra),Math.cos(de)*Math.sin(ra),Math.sin(de)];
+  const l=satLook(r,t,gd,su);if(!l)continue;const vis=l.alt>10&&l.lit&&k.sa.alt<-6;
+  if(vis){if(!pass)pass={t,az0:l.az,max:l.alt,az1:l.az,t1:t};pass.t1=t;pass.az1=l.az;if(l.alt>pass.max){pass.max=l.alt}}
+  else if(pass)return pass}return pass}
+
 function recompute(){const t=Date.now()+st.off*36e5;K=sky(t);kT=t;
+ MOONae=moonAE(t);if(MOONae){K.ma.az=MOONae.az;K.ma.alt=MOONae.alt}
  stars=ST.map(s=>({...altaz(s[0],s[1],K.L,st.lat),m:s[2],n:s[3]}));
  acts=SH.map(s=>({...s,...rate(s,t,K)})).filter(s=>s.z>0);
- const lam=K.sun.lam; FBv=FB.map(f=>{const h=hav(st.lat,st.lon,f.la,f.lo),th=h.dist/6371;const el=Math.atan2(Math.cos(th)-6371/(6371+f.h),Math.sin(th))/D;return{...f,...h,el}}).sort((a,b)=>a.dist-b.dist)}
+ PLv=planets(t);
+ CSTv=CST.map(s=>({...altaz(s[0],s[1],K.L,st.lat),m:s[2]}));
+ CONv=CON.map(c=>({n:c.n,c:c.c&&altaz(c.c[0],c.c[1],K.L,st.lat),p:c.p.map(seg=>seg.map(q=>altaz(q[0],q[1],K.L,st.lat)))}));
+ DSOv=DSO.map(d=>({...d,...altaz(d.ra,d.de,K.L,st.lat)}));
+ FBv=FB.map(f=>{const h=hav(st.lat,st.lon,f.la,f.lo),th=h.dist/6371;const el=Math.atan2(Math.cos(th)-6371/(6371+f.h),Math.sin(th))/D;return{...f,...h,el}}).sort((a,b)=>a.dist-b.dist)}
 let FBv=[];
 
+// selected object, by key: sh:GEM, pl:Jupiter, moon, dso:M31, sat:25544
+function target(k){const [ty,id]=String(k).split(':');let o=null;
+ if(ty==='sh')o=acts.find(s=>s.c===id);else if(ty==='pl')o=PLv.find(p=>p.n===id);else if(ty==='moon')o=K&&{n:'Moon',az:K.ma.az,alt:K.ma.alt};
+ else if(ty==='dso'){o=DSOv.find(d=>d.id===id);if(o)o={...o,n:o.id+(o.n?' '+o.n:'')}}else if(ty==='sat'){o=SATv.find(s=>s.id===id);if(!o)return{n:(SATR.find(s=>s.id===id)||{}).n||'Satellite',gone:true}}
+ return o&&{n:o.n,az:o.az,alt:o.alt}}
+function select(k){st.sel=k;const o=target(k);if(o&&!o.gone&&st.mode!=='ar'){st.az0=o.az;st.alt0=Math.max(5,Math.min(80,o.alt))}sheet();skyEl.scrollIntoView({behavior:'smooth'})}
+
+function label(x,y,txt,col,font){cx.font=font||'12px Inter,sans-serif';cx.fillStyle=col;cx.fillText(txt,x,y)}
 function draw(now){const dt=Math.min(.1,(now-lastT)/1000);lastT=now;
  if(!K||Date.now()-lastRe>1000){recompute();lastRe=Date.now()}
- prep();cx.clearRect(0,0,W,H);
- if(!st.cam){cx.fillStyle='rgba(0,0,0,0)';}
+ if(st.lay.sat&&Date.now()-lastSat>250){SATv=sats(Date.now()+st.off*36e5);lastSat=Date.now()}
+ prep();cx.clearRect(0,0,W,H);hits=[];const L=st.lay;
  // alt grid + horizon
  cx.lineWidth=1;
  for(const a of [0,30,60]){cx.beginPath();let on=false;for(let z=0;z<=360;z+=3){const p=proj(z,a);if(onS(p,400)){on?cx.lineTo(p.x,p.y):cx.moveTo(p.x,p.y);on=true}else on=false}cx.strokeStyle=a?'rgba(150,170,230,.18)':'rgba(94,224,181,.7)';cx.setLineDash(a?[4,6]:[]);cx.stroke()}
  cx.setLineDash([]);
  cx.font='600 15px Inter,sans-serif';cx.textAlign='center';
  for(let z=0;z<360;z+=45){const p=proj(z,0);if(onS(p)){cx.fillStyle=z%90?'rgba(94,224,181,.7)':'#5ee0b5';cx.fillText(dirName(z),p.x,p.y-8)}}
- // constellation lines
- cx.strokeStyle='rgba(160,180,255,.28)';cx.beginPath();
- for(const [a,b] of LN){const s1=stars[SI[a]],s2=stars[SI[b]];if(s1.alt<-5&&s2.alt<-5)continue;const p=proj(s1.az,s1.alt),q=proj(s2.az,s2.alt);if(!p.b&&!q.b&&(onS(p,200)||onS(q,200))){cx.moveTo(p.x,p.y);cx.lineTo(q.x,q.y)}}cx.stroke();
+ // constellations: all 88 when data is loaded, else a few famous ones
+ if(L.con){cx.strokeStyle='rgba(160,180,255,.3)';cx.beginPath();
+  if(CONv.length){for(const c of CONv)for(const seg of c.p){let pp=null;for(const q of seg){const p=q.alt>-10?proj(q.az,q.alt):{b:true};if(pp&&!pp.b&&!p.b&&(onS(pp,300)||onS(p,300))){cx.moveTo(pp.x,pp.y);cx.lineTo(p.x,p.y)}pp=p}}}
+  else for(const [a,b] of LN){const s1=stars[SI[a]],s2=stars[SI[b]];if(s1.alt<-5&&s2.alt<-5)continue;const p=proj(s1.az,s1.alt),q=proj(s2.az,s2.alt);if(!p.b&&!q.b&&(onS(p,200)||onS(q,200))){cx.moveTo(p.x,p.y);cx.lineTo(q.x,q.y)}}
+  cx.stroke();
+  cx.textAlign='center';for(const c of CONv){if(!c.c||c.c.alt<0)continue;const p=proj(c.c.az,c.c.alt);if(onS(p)){label(p.x,p.y,c.n,'rgba(170,190,255,.55)','italic 12px Inter,sans-serif');hits.push({x:p.x,y:p.y,t:c.n,s:'Constellation'})}}cx.textAlign='left'}
  // stars
+ cx.fillStyle='rgba(255,255,255,.85)';
+ for(const s of CSTv){if(s.alt<-1||s.m<2.2)continue;const p=proj(s.az,s.alt);if(!onS(p))continue;const r=Math.max(.6,2.6-s.m*.45);cx.beginPath();cx.arc(p.x,p.y,r,0,7);cx.fill()}
  cx.font='12px Inter,sans-serif';cx.textAlign='left';
- for(const s of stars){if(s.alt<-2)continue;const p=proj(s.az,s.alt);if(!onS(p))continue;const r=Math.max(1,3.2-s.m*.8);cx.fillStyle='#fff';cx.beginPath();cx.arc(p.x,p.y,r,0,7);cx.fill();if(s.m<1.3){cx.fillStyle='rgba(220,228,255,.75)';cx.fillText(s.n,p.x+r+4,p.y+4)}}
+ for(const s of stars){if(s.alt<-2)continue;const p=proj(s.az,s.alt);if(!onS(p))continue;const r=Math.max(1,3.2-s.m*.8);cx.fillStyle='#fff';cx.beginPath();cx.arc(p.x,p.y,r,0,7);cx.fill();hits.push({x:p.x,y:p.y,t:s.n,s:'Star, brightness '+s.m.toFixed(1)+' · '+dirName(s.az)+', '+Math.round(s.alt)+'° up'});if(s.m<1.3){cx.fillStyle='rgba(220,228,255,.75)';cx.fillText(s.n,p.x+r+4,p.y+4)}}
+ // deep sky
+ if(L.dso)for(const d of DSOv){if(d.alt<0)continue;const p=proj(d.az,d.alt);if(!onS(p))continue;const big=d.m<=6||d.n;cx.strokeStyle=big?'rgba(140,210,255,.8)':'rgba(140,210,255,.4)';cx.setLineDash([3,3]);cx.beginPath();cx.ellipse(p.x,p.y,big?9:6,big?6:4,.5,0,7);cx.stroke();cx.setLineDash([]);
+  hits.push({x:p.x,y:p.y,t:d.id+(d.n?' · '+d.n:''),s:d.ty+', brightness '+d.m+' · '+dirName(d.az)+', '+Math.round(d.alt)+'° up'+(d.m>6?' · needs binoculars or a telescope':d.m>4.5?' · best with binoculars':'')});
+  if(big&&d.m<=6.5)label(p.x+11,p.y+4,d.n||d.id,'rgba(160,215,255,.85)')}
+ // planets
+ if(L.pl)for(const pl of PLv){if(pl.alt<-1)continue;const p=proj(pl.az,pl.alt);if(!onS(p))continue;const r=Math.max(3,6-pl.m*.8);const g=cx.createRadialGradient(p.x,p.y,0,p.x,p.y,r*3);g.addColorStop(0,pl.col);g.addColorStop(1,'rgba(0,0,0,0)');cx.fillStyle=g;cx.beginPath();cx.arc(p.x,p.y,r*3,0,7);cx.fill();cx.fillStyle=pl.col;cx.beginPath();cx.arc(p.x,p.y,r,0,7);cx.fill();
+  label(p.x+r+6,p.y+5,pl.n,pl.col,'600 14px Outfit,Inter,sans-serif');hits.push({x:p.x,y:p.y,t:pl.n,s:'Planet, brightness '+pl.m.toFixed(1)+' · '+dirName(pl.az)+', '+Math.round(pl.alt)+'° up'})}
  // moon & sun
- const mp=proj(K.ma.az,K.ma.alt);if(onS(mp,20)){cx.fillStyle='#f4efd8';cx.beginPath();cx.arc(mp.x,mp.y,10,0,7);cx.fill();cx.fillStyle='#f4efd8';cx.fillText('Moon '+Math.round(K.illum*100)+'%',mp.x+14,mp.y+4)}
- const sp=proj(K.sa.az,K.sa.alt);if(onS(sp,20)){cx.fillStyle='#ffd24a';cx.beginPath();cx.arc(sp.x,sp.y,12,0,7);cx.fill();cx.fillText('Sun',sp.x+16,sp.y+4)}
+ const mp=proj(K.ma.az,K.ma.alt);if(onS(mp,20)){cx.fillStyle='#f4efd8';cx.beginPath();cx.arc(mp.x,mp.y,10,0,7);cx.fill();label(mp.x+14,mp.y+4,'Moon '+Math.round(K.illum*100)+'%','#f4efd8');hits.push({x:mp.x,y:mp.y,t:'Moon',s:Math.round(K.illum*100)+'% lit · '+dirName(K.ma.az)+', '+Math.round(K.ma.alt)+'° up'})}
+ const sp=proj(K.sa.az,K.sa.alt);if(onS(sp,20)){cx.fillStyle='#ffd24a';cx.beginPath();cx.arc(sp.x,sp.y,12,0,7);cx.fill();label(sp.x+16,sp.y+4,'Sun','#ffd24a');hits.push({x:sp.x,y:sp.y,t:'Sun',s:'Never look at the Sun through binoculars or a camera.'})}
+ // satellites
+ if(L.sat)for(const s of SATv){if(s.alt<0)continue;const p=proj(s.az,s.alt);if(!onS(p))continue;const big=/ISS|CSS|TIANHE|HST/.test(s.n);cx.fillStyle=s.lit?(big?'#7dffcf':'#cfeee4'):'rgba(150,170,170,.45)';cx.fillRect(p.x-(big?3:2),p.y-(big?3:2),big?6:4,big?6:4);
+  if(big||st.sel==='sat:'+s.id)label(p.x+8,p.y-6,s.n.replace('ISS (ZARYA)','ISS space station'),s.lit?'#7dffcf':'rgba(180,200,200,.7)','600 12px Inter,sans-serif');
+  hits.push({x:p.x,y:p.y,t:s.n,s:'Satellite · '+Math.round(s.km).toLocaleString()+' km away · '+(s.lit?'in sunlight, can be visible if your sky is dark':'in Earth\'s shadow, not visible')})}
  // fireballs (past events, within view distance)
- for(const f of FBv){if(f.el<-3||f.dist>3000)continue;const p=proj(f.br,f.el);if(!onS(p))continue;cx.save();cx.translate(p.x,p.y);cx.rotate(Math.PI/4);cx.fillStyle='#ff5a7a';cx.fillRect(-6,-6,12,12);cx.restore();cx.fillStyle='#ffb0c0';cx.fillText('Fireball '+f.d.slice(0,10)+' · '+Math.round(f.dist)+' km',p.x+12,p.y+4)}
+ if(L.met)for(const f of FBv){if(f.el<-3||f.dist>3000)continue;const p=proj(f.br,f.el);if(!onS(p))continue;cx.save();cx.translate(p.x,p.y);cx.rotate(Math.PI/4);cx.fillStyle='#ff5a7a';cx.fillRect(-6,-6,12,12);cx.restore();label(p.x+12,p.y+4,'Fireball '+f.d.slice(0,10)+' · '+Math.round(f.dist)+' km','#ffb0c0');hits.push({x:p.x,y:p.y,t:'Fireball '+f.d.slice(0,10),s:'Past event recorded by NASA CNEOS, '+Math.round(f.dist)+' km away'})}
  // radiants
- for(const s of acts){const p=proj(s.az,s.alt);const sel=s.c===st.sel;
+ if(L.met)for(const s of acts){const p=proj(s.az,s.alt);const sel='sh:'+s.c===st.sel;
   if(onS(p,40)){const g=cx.createRadialGradient(p.x,p.y,0,p.x,p.y,46);g.addColorStop(0,'rgba(255,181,71,.55)');g.addColorStop(1,'rgba(255,181,71,0)');cx.fillStyle=g;cx.beginPath();cx.arc(p.x,p.y,46,0,7);cx.fill();
    cx.strokeStyle=sel?'#ffb547':'rgba(255,181,71,.6)';cx.lineWidth=sel?3:2;cx.beginPath();cx.arc(p.x,p.y,16,0,7);cx.stroke();cx.lineWidth=1;
-   cx.font='600 15px Outfit,Inter,sans-serif';cx.fillStyle='#ffd08a';cx.fillText(s.n,p.x+22,p.y-4);cx.font='12px Inter,sans-serif';cx.fillStyle='#e9edfb';cx.fillText(s.alt>0?('≈'+Math.round(s.hr)+'/hr now'+(s.hr<1?' (low or daylight)':'')):'below horizon',p.x+22,p.y+12)}
+   label(p.x+22,p.y-4,s.n,'#ffd08a','600 15px Outfit,Inter,sans-serif');label(p.x+22,p.y+12,s.alt>0?('≈'+Math.round(s.hr)+'/hr now'+(s.hr<1?' (low or daylight)':'')):'below horizon','#e9edfb');hits.push({x:p.x,y:p.y,t:s.n+' radiant',s:'Meteors appear to fly out from here · about '+Math.round(s.hr)+' per hour now'})}
   if(st.streaks&&s.alt>0)spawn(s,dt)}
  // streaks
  cx.lineCap='round';
- mets=mets.filter(m=>{m.age+=dt;const k=m.age/m.life;if(k>=1)return false;if(st.noStreak)return true;const a=metPt(m,m.d0+m.len*Math.max(0,k-.35)),b=metPt(m,m.d0+m.len*k);if(b.alt<0)return true;const p=proj(a.az,a.alt),q=proj(b.az,b.alt);if(p.b||q.b)return true;const g=cx.createLinearGradient(p.x,p.y,q.x,q.y);g.addColorStop(0,'rgba(255,255,255,0)');g.addColorStop(1,'rgba(255,245,220,'+(1-k*.6)+')');cx.strokeStyle=g;cx.lineWidth=2.4;cx.beginPath();cx.moveTo(p.x,p.y);cx.lineTo(q.x,q.y);cx.stroke();return true});
- // arrow to selected
- const S=acts.find(s=>s.c===st.sel);if(S){const p=proj(S.az,S.alt);if(!onS(p)){let dx,dy;if(p.b){dx=p.x;dy=-p.y}else{dx=p.x-W/2;dy=p.y-H/2}const a=Math.atan2(dy,dx),R=Math.min(W,H)/2-46;const x=W/2+Math.cos(a)*R,y=H/2+Math.sin(a)*R;cx.save();cx.translate(x,y);cx.rotate(a);cx.fillStyle='#ffb547';cx.beginPath();cx.moveTo(18,0);cx.lineTo(-10,-12);cx.lineTo(-4,0);cx.lineTo(-10,12);cx.fill();cx.restore();cx.textAlign='center';cx.font='600 13px Inter,sans-serif';cx.fillStyle='#ffd08a';cx.fillText(S.n,x,y+(y>H/2?-22:30));cx.textAlign='left'}}
+ mets=mets.filter(m=>{m.age+=dt;const k=m.age/m.life;if(k>=1)return false;if(st.noStreak||!L.met)return true;const a=metPt(m,m.d0+m.len*Math.max(0,k-.35)),b=metPt(m,m.d0+m.len*k);if(b.alt<0)return true;const p=proj(a.az,a.alt),q=proj(b.az,b.alt);if(p.b||q.b)return true;const g=cx.createLinearGradient(p.x,p.y,q.x,q.y);g.addColorStop(0,'rgba(255,255,255,0)');g.addColorStop(1,'rgba(255,245,220,'+(1-k*.6)+')');cx.strokeStyle=g;cx.lineWidth=2.4;cx.beginPath();cx.moveTo(p.x,p.y);cx.lineTo(q.x,q.y);cx.stroke();return true});
+ // selected object: ring if on screen, arrow at the edge if not
+ const S=target(st.sel);if(S&&!S.gone){const p=proj(S.az,S.alt);
+  if(onS(p)){cx.strokeStyle='#ffb547';cx.lineWidth=2;cx.beginPath();cx.arc(p.x,p.y,22,0,7);cx.stroke();cx.lineWidth=1;if(S.alt<0){cx.textAlign='center';label(p.x,p.y+40,S.n+' is below your horizon now','#ffd08a','600 13px Inter,sans-serif');cx.textAlign='left'}}
+  else{let dx,dy;if(p.b){dx=p.x;dy=-p.y}else{dx=p.x-W/2;dy=p.y-H/2}const a=Math.atan2(dy,dx),R=Math.min(W,H)/2-46;const x=W/2+Math.cos(a)*R,y=H/2+Math.sin(a)*R;cx.save();cx.translate(x,y);cx.rotate(a);cx.fillStyle='#ffb547';cx.beginPath();cx.moveTo(18,0);cx.lineTo(-10,-12);cx.lineTo(-4,0);cx.lineTo(-10,12);cx.fill();cx.restore();cx.textAlign='center';label(x,y+(y>H/2?-22:30),S.n+(S.alt<0?' (below horizon)':''),'#ffd08a','600 13px Inter,sans-serif');cx.textAlign='left'}}
  // reticle
  cx.strokeStyle='rgba(255,255,255,.35)';cx.beginPath();cx.moveTo(W/2-10,H/2);cx.lineTo(W/2+10,H/2);cx.moveTo(W/2,H/2-10);cx.lineTo(W/2,H/2+10);cx.stroke();
  requestAnimationFrame(draw)}
-let lastRe=0;
+let lastRe=0,lastSat=0;
 
 // ---------- sheet ----------
 const fmtT=t=>new Date(t).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'});
 const fmtD=t=>new Date(t).toLocaleDateString([],{day:'numeric',month:'short'});
 function nextPeak(s,t){for(let d=0;d<370;d++){const tt=t+d*864e5;const l=sunPos(tt).lam;if(Math.abs(wrap180(l-s.pk))<.5)return tt}return null}
+const fb=(k,on)=>`<button data-k="${esc(k)}">${st.sel===k?'Showing':'Find'}</button>`;
+const pos=o=>o.alt>0?dirName(o.az)+', '+Math.round(o.alt)+'° up':'below horizon';
 function sheet(){const t=Date.now()+st.off*36e5,k=sky(t);
  const sunT=k.sa.alt>-6?(k.sa.alt>0?'Daylight':'Twilight'):k.sa.alt>-12?'Twilight':'Dark';
  const list=SH.map(s=>({...s,z0:s.z,...rate(s,t,k),bt:best(s,t)})).filter(s=>s.z>0).sort((a,b)=>b.z-a.z);
@@ -320,13 +411,32 @@ function sheet(){const t=Date.now()+st.off*36e5,k=sky(t);
  $('sSun').textContent=sunT;$('sMoon').textContent=Math.round(k.illum*100)+'%';$('sRate').textContent=Math.round(tot);
  const top=list[0];
  $('head').textContent=top?(top.z>.5*top.z0?top.n+' are near their peak':top.n+' are active'):'No major shower tonight';
- $('where').textContent=`${st.lat.toFixed(2)}°, ${st.lon.toFixed(2)}° (${st.locSrc}) · ${fmtD(t)} ${fmtT(t)} your device time`+(st.off?' · time shifted':'')+(k.ma.alt>0?` · Moon up, ${Math.round(k.ma.alt)}° high`:' · Moon below horizon');
- $('act').innerHTML=list.length?list.map(s=>{const pct=Math.min(100,s.hr/1.2);return`<li class="${s.c===st.sel?'sel':''}"><button data-c="${s.c}">${s.c===st.sel?'Showing':'Find'}</button><div class="nm">${esc(s.n)}</div><div class="mt">Peak rate now ${Math.round(s.z)} ZHR · ${s.v} km/s · radiant ${s.alt>0?dirName(s.az)+', '+Math.round(s.alt)+'° up':'below horizon'}</div><div class="mt">Your sky now: about ${Math.round(s.hr)} per hour${s.bt.t?` · best around ${fmtT(s.bt.t)}, about ${Math.round(s.bt.hr)} per hour`:' · not well placed in the next 18 hours'}</div><div class="bar"><i style="width:${pct}%"></i></div></li>`}).join('')+`<li><div class="nm">Sporadic meteors</div><div class="mt">Random background meteors from any direction: about ${Math.round(sporadic(k))} per hour in your sky now.</div></li>`:'<li>No listed shower is active. Sporadic meteors still give a few per hour on a dark night.</li>';
+ const mAlt=K?K.ma.alt:k.ma.alt;
+ $('where').textContent=`${st.lat.toFixed(2)}°, ${st.lon.toFixed(2)}° (${st.locSrc}) · ${fmtD(t)} ${fmtT(t)} your device time`+(st.off?' · time shifted':'')+(mAlt>0?` · Moon up, ${Math.round(mAlt)}° high`:' · Moon below horizon');
+ $('act').innerHTML=list.length?list.map(s=>{const pct=Math.min(100,s.hr/1.2);return`<li class="${'sh:'+s.c===st.sel?'sel':''}">${fb('sh:'+s.c)}<div class="nm">${esc(s.n)}</div><div class="mt">Peak rate now ${Math.round(s.z)} ZHR · ${s.v} km/s · radiant ${pos(s)}</div><div class="mt">Your sky now: about ${Math.round(s.hr)} per hour${s.bt.t?` · best around ${fmtT(s.bt.t)}, about ${Math.round(s.bt.hr)} per hour`:' · not well placed in the next 18 hours'}</div><div class="bar"><i style="width:${pct}%"></i></div></li>`}).join('')+`<li><div class="nm">Sporadic meteors</div><div class="mt">Random background meteors from any direction: about ${Math.round(sporadic(k))} per hour in your sky now.</div></li>`:'<li>No listed shower is active. Sporadic meteors still give a few per hour on a dark night.</li>';
+ // planets
+ if(!HAS_AE)$('pls').innerHTML='<li>Planet positions could not load. Check your connection and reload.</li>';
+ else{const pl=planets(t);$('pls').innerHTML=[{n:'Moon',k:'moon',az:K?K.ma.az:k.ma.az,alt:mAlt,m:null,col:'#f4efd8'},...pl.map(p=>({...p,k:'pl:'+p.n}))].map(p=>{const body=p.n;let when='';
+  if(p.alt>0){const s=riseSet(body,t,-1);when=s?'sets '+fmtT(s):''}else{const r=riseSet(body,t,1);when=r?'rises '+fmtT(r):'does not rise today'}
+  const vis=p.alt>0?(k.sa.alt<-6||p.m!=null&&p.m<-3||body==='Moon'?'':' · sky too bright now'):'';
+  return`<li class="${st.sel===p.k?'sel':''}">${fb(p.k)}<div class="nm" style="color:${p.col}">${esc(p.n)}</div><div class="mt">${pos(p)}${when?' · '+when:''}${p.m!=null?' · brightness '+p.m.toFixed(1):''}${vis}</div></li>`}).join('')}
+ // satellites
+ if(!HAS_SAT||!SATR.length)$('sats').innerHTML=`<li>${SATR.length||!HAS_SAT?'Satellite tracking could not load.':'Satellite orbits are loading…'} </li>`;
+ else{const up=SATv.filter(s=>s.alt>0),lit=up.filter(s=>s.lit);const iss=SATv.find(s=>s.id==='25544');
+  if(ISSpass===undefined||Date.now()-issT>3e5){ISSpass=issPass(Date.now()+st.off*36e5);issT=Date.now()}
+  const ip=ISSpass;
+  $('sats').innerHTML=`<li class="${st.sel==='sat:25544'?'sel':''}">${fb('sat:25544')}<div class="nm">ISS space station</div><div class="mt">${iss&&iss.alt>0?'Above you now, '+pos(iss)+(iss.lit?' and sunlit':' but in Earth\'s shadow'):'Below your horizon now'}</div><div class="mt">${ip?`Next visible pass: ${fmtD(ip.t)} ${fmtT(ip.t)}, from ${dirName(ip.az0)} to ${dirName(ip.az1)}, up to ${Math.round(ip.max)}° high, about ${Math.max(1,Math.round((ip.t1-ip.t)/6e4))} min`:'No visible pass in the next 24 hours (it must be dark for you while the station is sunlit)'}</div></li>`+
+   `<li><div class="nm">${up.length} bright satellites above you</div><div class="mt">${lit.length} of them are in sunlight right now${k.sa.alt<-6?' and can be seen as moving dots':', but your sky is too bright to see them'}. Tap a moving square on the sky to name it.</div></li>`+
+   `<li class="small">Orbits from CelesTrak${satAge?', updated '+esc(satAge):''}. ${SATR.length} brightest satellites and stations tracked.</li>`}
+ // deep sky
+ const ds=DSO.map(d=>({...d,...altaz(d.ra,d.de,lst(t,st.lon),st.lat)})).filter(d=>d.alt>10&&d.m<=6.5).sort((a,b)=>a.m-b.m).slice(0,8);
+ $('dsos').innerHTML=ds.length?ds.map(d=>`<li class="${st.sel==='dso:'+d.id?'sel':''}">${fb('dso:'+d.id)}<div class="nm">${esc(d.n||d.id)}${d.n?` <span class="mt">${esc(d.id)}</span>`:''}</div><div class="mt">${esc(d.ty)} · ${pos(d)} · brightness ${d.m}${d.m>4.5?' · binoculars help':''}</div></li>`).join(''):'<li>No bright deep-sky objects are high enough right now.</li>';
  const up=SH.filter(s=>!list.find(a=>a.c===s.c)).map(s=>({...s,np:nextPeak(s,t)})).filter(s=>s.np).sort((a,b)=>a.np-b.np).slice(0,4);
  $('next').innerHTML=up.map(s=>`<li><div class="nm">${esc(s.n)}</div><div class="mt">Peaks around ${fmtD(s.np)} · up to ${s.z} per hour under ideal skies</div></li>`).join('');
- $('fbSrc').textContent=(fbLive?'Live from NASA CNEOS':'NASA CNEOS snapshot, retrieved 13 Dec 2026')+'. Past events, not live. Nearest first.';
+ $('fbSrc').textContent=(fbLive?'NASA CNEOS data, '+fbLive:'NASA CNEOS snapshot, retrieved 13 Dec 2026')+'. Past events, not live. Nearest first.';
  const fv=FB.map(f=>({...f,...hav(st.lat,st.lon,f.la,f.lo)})).sort((a,b)=>a.dist-b.dist).slice(0,6);
  $('fb').innerHTML=fv.map(f=>`<li><div class="nm">${esc(f.d.slice(0,10))} · ${Math.round(f.dist).toLocaleString()} km ${dirName(f.br)} of you</div><div class="mt">${esc(f.la.toFixed(1))}°, ${esc(f.lo.toFixed(1))}° · ${esc(f.h)} km high · energy ≈ ${esc(f.kt)} kt${f.v?' · '+esc(f.v)+' km/s':''}</div></li>`).join('')}
+let issT=0;
 
 // ---------- controls ----------
 const csel=$('city');csel.innerHTML='<option value="">Choose a city…</option>'+CITIES.map((c,i)=>`<option value="${i}">${c[0]}</option>`).join('');
@@ -336,7 +446,13 @@ csel.onchange=()=>{const c=CITIES[csel.value];if(c){$('lat').value=c[1];$('lon')
 function save(){try{localStorage.setItem('meteorsky',JSON.stringify({lat:st.lat,lon:st.lon,lm:st.lm}))}catch(e){}}
 $('setLoc').onclick=()=>{const a=parseFloat($('lat').value),b=parseFloat($('lon').value);if(isFinite(a)&&isFinite(b)&&Math.abs(a)<=90&&Math.abs(b)<=180){st.lat=a;st.lon=b;st.locSrc='manual';$('cGps').textContent='Location: manual'}st.lm=+$('lm').value;save();recompute();sheet()};
 $('lm').onchange=()=>{st.lm=+$('lm').value;save();sheet()};
-$('act').onclick=e=>{const b=e.target.closest('button[data-c]');if(!b)return;st.sel=b.dataset.c;const s=acts.find(x=>x.c===st.sel);if(s&&st.mode!=='ar'){st.az0=s.az;st.alt0=Math.max(10,s.alt)}sheet();skyEl.scrollIntoView({behavior:'smooth'})};
+document.querySelector('.sheet').addEventListener('click',e=>{const b=e.target.closest('button[data-k]');if(b)select(b.dataset.k)});
+$('lays').addEventListener('click',e=>{const b=e.target.closest('button[data-l]');if(!b)return;const l=b.dataset.l;st.lay[l]=!st.lay[l];b.setAttribute('aria-pressed',st.lay[l]);if(l==='met')mets=[]});
+// tap the sky to name what is there
+let tap=null;
+skyEl.addEventListener('pointerdown',e=>{tap={x:e.clientX,y:e.clientY}},true);
+skyEl.addEventListener('pointerup',e=>{if(!tap||e.target.closest('button,input,select,.hint,.info'))return;if(Math.hypot(e.clientX-tap.x,e.clientY-tap.y)>8)return;const r=skyEl.getBoundingClientRect(),x=e.clientX-r.left,y=e.clientY-r.top;let best=null,bd=36;for(const h of hits){const d=Math.hypot(h.x-x,h.y-y);if(d<bd){bd=d;best=h}}
+ const i=$('info');if(!best){i.hidden=true;return}$('infoT').textContent=best.t;$('infoS').textContent=best.s;i.hidden=false;clearTimeout(i._t);i._t=setTimeout(()=>i.hidden=true,6000)});
 $('tm').oninput=()=>{st.off=+$('tm').value;$('tmv').textContent=st.off?(st.off>0?'+':'')+st.off+' h':'now';mets=[];recompute();sheet()};
 $('tg').onclick=()=>{st.streaks=!st.streaks;$('tg').textContent='Streaks: '+(st.streaks?'on':'off');mets=[]};
 const nudge=d=>{if(st.mode==='ar')st.yaw=wrap(st.yaw+d);else st.az0=wrap(st.az0-d)};
@@ -409,14 +525,20 @@ $('phSave').onclick=async()=>{if(!blob)return;const name='meteor-sky-'+new Date(
  try{if(navigator.canShare&&navigator.canShare({files:[file]})){await navigator.share({files:[file],title:'Meteor sky'});return}}catch(e){if(e&&e.name==='AbortError')return}
  const a=document.createElement('a');a.href=url;a.download=name;document.body.appendChild(a);a.click();a.remove();$('phNote').textContent='Saved to your downloads. You can also press and hold the photo to save it.'};
 
-// live fireball data when hosted on a normal website (blocked inside preview frames)
-(async()=>{try{const c=new AbortController();setTimeout(()=>c.abort(),8000);const r=await fetch('https://ssd-api.jpl.nasa.gov/fireball.api?req-loc=true&limit=40',{signal:c.signal});const j=await r.json();const ix=n=>j.fields.indexOf(n);
- const rows=j.data.map(a=>({d:a[ix('date')],en:+a[ix('energy')],kt:+a[ix('impact-e')],la:(+a[ix('lat')])*(a[ix('lat-dir')]==='S'?-1:1),lo:(+a[ix('lon')])*(a[ix('lon-dir')]==='W'?-1:1),h:+a[ix('alt')]||35,v:a[ix('vel')]?+a[ix('vel')]:null})).filter(f=>isFinite(f.la)&&isFinite(f.lo));
- if(rows.length){FB=rows;fbLive=true;recompute();sheet()}}catch(e){}})();
+// ---------- data files (refreshed every 6 hours by the site's GitHub Action) ----------
+const getJ=async u=>{const r=await fetch(u,{cache:'no-cache'});if(!r.ok)throw 0;return r.json()};
+(async()=>{try{const d=await getJ('data/sky.json');CON=d.con;CST=d.stars;const ty={sfr:'Nebula'};DSO=DSO.concat(d.messier.map(m=>({id:m[0],n:m[1],ty:ty[m[2]]||m[2],ra:m[3],de:m[4],m:m[5]})));recompute();sheet()}catch(e){}})();
+function cneos(j){const ix=n=>j.fields.indexOf(n);return j.data.map(a=>({d:a[ix('date')],en:+a[ix('energy')],kt:+a[ix('impact-e')],la:(+a[ix('lat')])*(a[ix('lat-dir')]==='S'?-1:1),lo:(+a[ix('lon')])*(a[ix('lon-dir')]==='W'?-1:1),h:+a[ix('alt')]||35,v:a[ix('vel')]?+a[ix('vel')]:null})).filter(f=>isFinite(f.la)&&isFinite(f.lo))}
+(async()=>{let meta={};try{meta=await getJ('data/meta.json')}catch(e){}
+ const age=meta.updated?new Date(meta.updated).toLocaleString([],{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'}):'';
+ try{const rows=cneos(await getJ('data/fireballs.json'));if(rows.length){FB=rows;fbLive=age?'updated '+age:'latest copy';recompute();sheet()}}catch(e){}
+ try{if(!HAS_SAT)throw 0;const r=await fetch('data/sats.tle',{cache:'no-cache'});if(!r.ok)throw 0;const L=(await r.text()).split(/\r?\n/).map(s=>s.trimEnd()).filter(Boolean);const seen=new Set();
+  for(let i=0;i+2<L.length+1;i++){if(L[i+1]&&L[i+1].startsWith('1 ')&&L[i+2]&&L[i+2].startsWith('2 ')&&!L[i].startsWith('1 ')&&!L[i].startsWith('2 ')){const id=L[i+1].slice(2,7).trim();if(!seen.has(id)){seen.add(id);try{SATR.push({id,n:L[i].trim(),rec:satellite.twoline2satrec(L[i+1],L[i+2])})}catch(e){}}i+=2}}
+  satAge=age;ISSpass=undefined;sheet()}catch(e){sheet()}})();
 
 recompute();sheet();setInterval(sheet,30000);requestAnimationFrame(draw);
 // default view: face the selected radiant
-{const s=acts.find(x=>x.c===st.sel)||acts[0];if(s){st.sel=s.c;st.az0=s.az;st.alt0=Math.max(15,Math.min(70,s.alt))}}
+{const s=acts.find(x=>'sh:'+x.c===st.sel)||acts[0];if(s){st.sel='sh:'+s.c;st.az0=s.az;st.alt0=Math.max(15,Math.min(70,s.alt))}else st.sel='moon'}
 }
 </script>
 </body>
