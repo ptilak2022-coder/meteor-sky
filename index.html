@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Meteor sky live</title>
-<meta name="claude:search" content="A mobile sky viewer that points your phone camera at the night sky and overlays where tonight's meteor showers radiate from, using your location, the time and the phone's compass and tilt. It lists active showers with expected meteors per hour, the best viewing time, Moon interference, and recent NASA-recorded fireballs near you. Dark star-map look, like an AR stargazing or planetarium app.">
+<meta name="claude:search" content="A mobile sky viewer that points your phone camera at the night sky and overlays where tonight's meteor showers radiate from, using your location, the time and the phone's compass and tilt. It lists active showers with expected meteors per hour, the best viewing time, Moon interference, and recent NASA-recorded fireballs near you. A shutter button saves a photo of the camera view with the sky labels and a date and place stamp. Dark star-map look, like an AR stargazing or planetarium app.">
 <meta name="theme-color" content="#070b18">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@500;700&family=Inter:wght@400;600&display=swap" rel="stylesheet">
@@ -36,6 +36,14 @@ video{object-fit:cover;opacity:.92}
 .hint{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:min(92%,420px);background:#0e1530ee;border:1px solid var(--line);border-radius:16px;padding:18px;text-align:center}
 .hint p{margin:8px 0 14px;color:var(--dim);font-size:15px}
 .hint[hidden]{display:none}
+.shut{width:64px;height:64px;min-height:64px;padding:0;border-radius:50%;background:#fff;border:5px solid #ffb547;box-shadow:0 0 0 3px #05070f99;color:#1a1200;font:600 12px Inter,sans-serif}
+.flash{position:absolute;inset:0;background:#fff;opacity:0;pointer-events:none;transition:opacity .25s}
+.ph{position:fixed;inset:0;z-index:20;background:#05070ff2;display:grid;place-items:center;padding:calc(env(safe-area-inset-top) + 12px) 12px calc(env(safe-area-inset-bottom) + 12px)}
+.ph[hidden]{display:none}
+.ph .box{width:min(100%,560px);display:grid;gap:10px}
+.ph img{width:100%;max-height:68dvh;object-fit:contain;border-radius:12px;border:1px solid var(--line);background:#000}
+.ph label{font-size:15px;display:flex;gap:8px;align-items:center}
+.ph input[type=checkbox]{width:22px;height:22px;min-height:0;accent-color:var(--acc)}
 .sheet{padding:18px 16px calc(env(safe-area-inset-bottom) + 30px);background:var(--panel);border-top:1px solid var(--line)}
 @media(min-width:900px){.sheet{border-top:0;border-left:1px solid var(--line)}}
 .sheet h2{font-size:28px;margin:4px 0 6px}
@@ -78,14 +86,25 @@ video{object-fit:cover;opacity:.92}
     <p>Tap start and allow camera, location and motion. The glowing rings show where tonight's meteors will appear to come from. No permission? You can still drag the sky with your finger.</p>
     <button class="pri" id="go">Start sky view</button>
   </div>
+  <div class="flash" id="flash"></div>
   <div class="bot">
     <button id="nl" aria-label="Turn compass left 5 degrees">⟲ 5°</button>
     <button id="nr" aria-label="Turn compass right 5 degrees">5° ⟳</button>
     <button id="align">Align on Moon</button>
+    <button class="shut" id="shot" aria-label="Take photo">Photo</button>
     <button id="tg">Streaks: on</button>
     <label>Time <input type="range" id="tm" min="-12" max="12" step="0.25" value="0"><span id="tmv">now</span></label>
   </div>
 </section>
+
+<div class="ph" id="ph" hidden role="dialog" aria-label="Your sky photo">
+  <div class="box">
+    <img id="phImg" alt="Your sky photo with labels">
+    <label><input type="checkbox" id="phLab" checked> Show sky labels on the photo</label>
+    <div class="row"><button class="pri" id="phSave">Save or share</button><button id="phClose">Back to sky</button></div>
+    <p class="small" id="phNote">Tip: you can also press and hold the photo to save it.</p>
+  </div>
+</div>
 
 <aside class="sheet">
   <h2 id="head">Loading the sky…</h2>
@@ -282,7 +301,7 @@ function draw(now){const dt=Math.min(.1,(now-lastT)/1000);lastT=now;
   if(st.streaks&&s.alt>0)spawn(s,dt)}
  // streaks
  cx.lineCap='round';
- mets=mets.filter(m=>{m.age+=dt;const k=m.age/m.life;if(k>=1)return false;const a=metPt(m,m.d0+m.len*Math.max(0,k-.35)),b=metPt(m,m.d0+m.len*k);if(b.alt<0)return true;const p=proj(a.az,a.alt),q=proj(b.az,b.alt);if(p.b||q.b)return true;const g=cx.createLinearGradient(p.x,p.y,q.x,q.y);g.addColorStop(0,'rgba(255,255,255,0)');g.addColorStop(1,'rgba(255,245,220,'+(1-k*.6)+')');cx.strokeStyle=g;cx.lineWidth=2.4;cx.beginPath();cx.moveTo(p.x,p.y);cx.lineTo(q.x,q.y);cx.stroke();return true});
+ mets=mets.filter(m=>{m.age+=dt;const k=m.age/m.life;if(k>=1)return false;if(st.noStreak)return true;const a=metPt(m,m.d0+m.len*Math.max(0,k-.35)),b=metPt(m,m.d0+m.len*k);if(b.alt<0)return true;const p=proj(a.az,a.alt),q=proj(b.az,b.alt);if(p.b||q.b)return true;const g=cx.createLinearGradient(p.x,p.y,q.x,q.y);g.addColorStop(0,'rgba(255,255,255,0)');g.addColorStop(1,'rgba(255,245,220,'+(1-k*.6)+')');cx.strokeStyle=g;cx.lineWidth=2.4;cx.beginPath();cx.moveTo(p.x,p.y);cx.lineTo(q.x,q.y);cx.stroke();return true});
  // arrow to selected
  const S=acts.find(s=>s.c===st.sel);if(S){const p=proj(S.az,S.alt);if(!onS(p)){let dx,dy;if(p.b){dx=p.x;dy=-p.y}else{dx=p.x-W/2;dy=p.y-H/2}const a=Math.atan2(dy,dx),R=Math.min(W,H)/2-46;const x=W/2+Math.cos(a)*R,y=H/2+Math.sin(a)*R;cx.save();cx.translate(x,y);cx.rotate(a);cx.fillStyle='#ffb547';cx.beginPath();cx.moveTo(18,0);cx.lineTo(-10,-12);cx.lineTo(-4,0);cx.lineTo(-10,12);cx.fill();cx.restore();cx.textAlign='center';cx.font='600 13px Inter,sans-serif';cx.fillStyle='#ffd08a';cx.fillText(S.n,x,y+(y>H/2?-22:30));cx.textAlign='left'}}
  // reticle
@@ -351,10 +370,38 @@ async function start(){
  else{addEventListener('deviceorientationabsolute',onOri);addEventListener('deviceorientation',onOri);
   setTimeout(()=>{if(st.mode==='ar')return;if(lastRel){st.relOK=true;useOri(lastRel.alpha,lastRel.beta,lastRel.gamma)}else chip('cCmp','Compass: no sensor, drag to look',false)},2000)}
  // camera
- try{const s=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'}},audio:false});vid.srcObject=s;vid.hidden=false;await vid.play().catch(()=>{});st.cam=true;chip('cCam','Camera: on',true)}catch(e){chip('cCam','Camera: blocked',false)}
+ try{const s=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'},width:{ideal:1920},height:{ideal:1080}},audio:false});vid.srcObject=s;vid.hidden=false;await vid.play().catch(()=>{});st.cam=true;chip('cCam','Camera: on',true)}catch(e){chip('cCam','Camera: blocked',false)}
  // location
  if(navigator.geolocation){navigator.geolocation.getCurrentPosition(p=>{st.lat=p.coords.latitude;st.lon=p.coords.longitude;st.locSrc='GPS';chip('cGps','Location: GPS',true);syncInputs();save();recompute();sheet()},()=>chip('cGps','Location: blocked, pick a city below',false),{enableHighAccuracy:false,timeout:15000,maximumAge:6e5})}else chip('cGps','Location: unavailable',false)}
 $('go').onclick=start;
+
+// ---------- photos ----------
+let shot=null;
+const nextFrame=()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));
+async function takePhoto(){
+ st.noStreak=true;await nextFrame(); // photo shows real sky only, never simulated streaks
+ const ov=document.createElement('canvas');ov.width=cv.width;ov.height=cv.height;ov.getContext('2d').drawImage(cv,0,0);st.noStreak=false;
+ const vw=vid.videoWidth,vh=vid.videoHeight,useV=st.cam&&vw>0;
+ let k=DPR;if(useV){const s=Math.max(W/vw,H/vh);k=Math.max(DPR,Math.min(3,1/s))}
+ const bg=document.createElement('canvas');bg.width=Math.round(W*k);bg.height=Math.round(H*k);const g=bg.getContext('2d');
+ if(useV){const s=Math.max(W/vw,H/vh),cw=W/s,ch=H/s;g.drawImage(vid,(vw-cw)/2,(vh-ch)/2,cw,ch,0,0,bg.width,bg.height)}
+ else{const gr=g.createLinearGradient(0,0,0,bg.height);gr.addColorStop(0,'#05070f');gr.addColorStop(1,'#17224d');g.fillStyle=gr;g.fillRect(0,0,bg.width,bg.height)}
+ const t=Date.now()+st.off*36e5,top=acts.slice().sort((a,b)=>b.z-a.z)[0];
+ shot={bg,ov,k,stamp:['Meteor sky'+(top?' · '+top.n:''),new Date(t).toLocaleString([],{day:'numeric',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit'})+' · '+st.lat.toFixed(2)+'°, '+st.lon.toFixed(2)+'°']};
+ const f=$('flash');f.style.opacity=.8;setTimeout(()=>f.style.opacity=0,120);
+ await render();$('ph').hidden=false}
+let blob=null,url='';
+async function render(){const {bg,ov,k,stamp}=shot;const c=document.createElement('canvas');c.width=bg.width;c.height=bg.height;const g=c.getContext('2d');g.drawImage(bg,0,0);
+ if($('phLab').checked){g.drawImage(ov,0,0,c.width,c.height);
+  const fs=Math.round(15*k),pad=Math.round(12*k);g.fillStyle='rgba(5,7,15,.6)';g.fillRect(0,c.height-fs*3.4,c.width,fs*3.4);
+  g.fillStyle='#ffd08a';g.font=`600 ${fs}px Outfit,Inter,sans-serif`;g.fillText(stamp[0],pad,c.height-fs*1.9);g.fillStyle='#e9edfb';g.font=`${Math.round(fs*.85)}px Inter,sans-serif`;g.fillText(stamp[1],pad,c.height-fs*.7)}
+ blob=await new Promise(r=>c.toBlob(r,'image/jpeg',.92));if(url)URL.revokeObjectURL(url);url=URL.createObjectURL(blob);$('phImg').src=url}
+$('shot').onclick=e=>{e.stopPropagation();takePhoto()};
+$('phLab').onchange=render;
+$('phClose').onclick=()=>{$('ph').hidden=true};
+$('phSave').onclick=async()=>{if(!blob)return;const name='meteor-sky-'+new Date().toISOString().slice(0,16).replace(/[:T]/g,'-')+'.jpg';const file=new File([blob],name,{type:'image/jpeg'});
+ try{if(navigator.canShare&&navigator.canShare({files:[file]})){await navigator.share({files:[file],title:'Meteor sky'});return}}catch(e){if(e&&e.name==='AbortError')return}
+ const a=document.createElement('a');a.href=url;a.download=name;document.body.appendChild(a);a.click();a.remove();$('phNote').textContent='Saved to your downloads. You can also press and hold the photo to save it.'};
 
 // live fireball data when hosted on a normal website (blocked inside preview frames)
 (async()=>{try{const c=new AbortController();setTimeout(()=>c.abort(),8000);const r=await fetch('https://ssd-api.jpl.nasa.gov/fireball.api?req-loc=true&limit=40',{signal:c.signal});const j=await r.json();const ix=n=>j.fields.indexOf(n);
