@@ -353,11 +353,17 @@ skyEl.addEventListener('wheel',e=>{e.preventDefault();st.fov=Math.max(25,Math.mi
 
 // ---------- device sensors ----------
 function chip(id,txt,ok){const c=$(id);c.textContent=txt;c.className='chip '+(ok?'on':'off')}
-let gotAbs=false,lastRel=null;
+let gotAbs=false,lastRel=null,iosOff=null;
 function useOri(a,b,g){const M=rotM(a,b,g||0);if(!st.M)st.M=M;else st.M=st.M.map((r,i)=>r.map((v,j)=>v*.75+M[i][j]*.25));
- if(st.mode!=='ar'){st.mode='ar';mets=[];chip('cCmp',gotAbs?'Compass: on':'Compass: on (not north-locked, use Align)',true)}}
+ if(st.mode!=='ar'||!$('cCmp').classList.contains('on')){st.mode='ar';mets=[];chip('cCmp',gotAbs?'Compass: on':'Compass: on (not north-locked, use Align)',true)}}
 function onOri(e){if(e.beta==null)return;
- if(e.webkitCompassHeading!=null&&e.webkitCompassHeading>=0){gotAbs=true;return useOri(360-e.webkitCompassHeading,e.beta,e.gamma)} // iPhone / iPad
+ if(e.webkitCompassHeading!=null&&e.webkitCompassHeading>=0&&e.alpha!=null){ // iPhone / iPad
+  // iOS compass heading follows the phone's top edge, so it flips 180° once the phone tilts back past upright.
+  // Learn the north offset only while the phone is tipped less than 70°, then turn with the gyro (alpha).
+  gotAbs=true;
+  if(Math.abs(e.beta)<70){const tgt=wrap(360-e.webkitCompassHeading-e.alpha);iosOff=iosOff==null?tgt:wrap(iosOff+wrap180(tgt-iosOff)*.1)}
+  if(iosOff==null){chip('cCmp','Compass: tilt phone down for a moment',false);return}
+  return useOri(e.alpha+iosOff,e.beta,e.gamma)}
  if(e.alpha==null)return;
  if(e.type==='deviceorientationabsolute'||e.absolute){gotAbs=true;return useOri(e.alpha,e.beta,e.gamma)} // Android
  lastRel=e;if(!gotAbs&&st.relOK)useOri(e.alpha,e.beta,e.gamma)}
